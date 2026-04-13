@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Batch Drive Pot App</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Segoe UI, sans-serif; background: #f4f7f4; color: #263238; padding: 28px 18px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { color: #2d6a2d; text-align: center; margin-bottom: 8px; }
+    .sub { text-align: center; color: #667; margin-bottom: 22px; }
+    .card { background: #fff; border-radius: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.08); padding: 18px; margin-bottom: 18px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 720px) { .row { grid-template-columns: 1fr; } }
+    label { display: block; font-weight: 700; margin-bottom: 8px; color: #355; }
+    input, select { width: 100%; border: 1px solid #d8e1d8; border-radius: 10px; padding: 12px 14px; font-size: 14px; background: #fff; }
+    button { border: none; border-radius: 12px; padding: 12px 16px; font-weight: 700; cursor: pointer; }
+    .btn-green { background: linear-gradient(135deg, #4caf50, #2d8a30); color: white; }
+    .btn-soft { background: #e8f5e9; color: #2d6a2d; border: 1px solid #a5d6a7; }
+    .hint { color: #6d7a6d; font-size: 13px; margin-top: 6px; line-height: 1.5; }
+    .status { padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-top: 10px; display: none; }
+    .status.ok { background: #e8f5e9; color: #2d6a2d; border: 1px solid #a5d6a7; }
+    .status.err { background: #ffebee; color: #b71c1c; border: 1px solid #ef9a9a; }
+    .progress { width: 100%; height: 16px; background: #eef2ee; border-radius: 999px; overflow: hidden; margin: 10px 0 6px; }
+    .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #4caf50, #2d8a30); transition: width .3s ease; }
+    .muted { color: #667; font-size: 14px; }
+    .logs { background: #fafdfa; border: 1px solid #e0e8e0; border-radius: 10px; padding: 12px; max-height: 240px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; line-height: 1.5; }
+    .results { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+    .result-item { border: 1px solid #e1e9e1; border-radius: 10px; padding: 10px 12px; background: #fff; font-size: 14px; }
+    .pill { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-left: 8px; }
+    .pill.ok { background: #e8f5e9; color: #2d6a2d; }
+    .pill.err { background: #ffebee; color: #b71c1c; }
+    .top-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🌿 Batch Drive Pot App</h1>
+    <p class="sub">Dán link folder cây, link folder chậu và tùy chọn link folder kết quả. App sẽ batch ghép cây vào chậu và lưu ảnh vào đúng folder output bạn chỉ định.</p>
+
+    <div class="card">
+      <div class="top-actions">
+        <button class="btn-green" id="btnConnect">Kết nối Google Drive</button>
+        <button class="btn-soft" id="btnLogout">Ngắt kết nối</button>
+      </div>
+      <div class="muted" id="authText">Đang kiểm tra trạng thái Google Drive...</div>
+      <div class="status" id="authStatus"></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <label for="plantFolderLink">Link folder cây</label>
+          <input id="plantFolderLink" placeholder="https://drive.google.com/drive/folders/..." />
+          <div class="hint">Folder này nên chứa ảnh cây nền trắng.</div>
+        </div>
+        <div>
+          <label for="potFolderLink">Link folder chậu</label>
+          <input id="potFolderLink" placeholder="https://drive.google.com/drive/folders/..." />
+          <div class="hint">Folder này nên chứa ảnh chậu nền trắng.</div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label for="outputFolderLink">Link folder kết quả (tùy chọn)</label>
+        <input id="outputFolderLink" placeholder="https://drive.google.com/drive/folders/..." />
+        <div class="hint">Nếu nhập link này, app sẽ lưu thẳng vào folder bạn chỉ định. Nếu để trống, hệ thống sẽ tự tạo folder output mới.</div>
+      </div>
+
+      <div class="row" style="margin-top:14px;">
+        <div>
+          <label for="mode">Chế độ batch</label>
+          <select id="mode">
+            <option value="all_x_all">All x All (mọi cây ghép mọi chậu)</option>
+            <option value="one_to_all_pots">Cây đầu tiên ghép tất cả chậu</option>
+            <option value="pair_by_index">Ghép theo thứ tự tương ứng</option>
+          </select>
+        </div>
+        <div>
+          <label for="model">Model</label>
+          <select id="model">
+            <option value="gpt-image-1">gpt-image-1</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;">
+        <button class="btn-green" id="btnStart">Bắt đầu batch</button>
+      </div>
+      <div class="status" id="runStatus"></div>
+    </div>
+
+    <div class="card">
+      <label>Tiến trình</label>
+      <div class="progress"><div class="bar" id="progressBar"></div></div>
+      <div class="muted" id="progressText">Chưa có job.</div>
+      <div class="hint" id="outputHint"></div>
+    </div>
+
+    <div class="card">
+      <label>Log</label>
+      <div class="logs" id="logs">Chưa có log.</div>
+    </div>
+
+    <div class="card">
+      <label>Kết quả gần nhất</label>
+      <div class="results" id="results"></div>
+    </div>
+  </div>
+
+  <script>
+    let currentJobId = null;
+    let pollTimer = null;
+
+    const authText = document.getElementById('authText');
+    const authStatus = document.getElementById('authStatus');
+    const runStatus = document.getElementById('runStatus');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const outputHint = document.getElementById('outputHint');
+    const logs = document.getElementById('logs');
+    const results = document.getElementById('results');
+    const btnStart = document.getElementById('btnStart');
+
+    function showStatus(el, msg, type = 'ok') {
+      el.textContent = msg;
+      el.className = `status ${type}`;
+      el.style.display = 'block';
+    }
+
+    function setRunning(running) {
+      btnStart.disabled = running;
+      btnStart.style.opacity = running ? '0.7' : '1';
+      btnStart.style.cursor = running ? 'not-allowed' : 'pointer';
+    }
+
+    async function refreshAuth() {
+      try {
+        const res = await fetch('/api/auth/status');
+        const data = await res.json();
+        if (data.connected) {
+          authText.textContent = 'Google Drive đã kết nối.';
+          showStatus(authStatus, 'Sẵn sàng đọc folder input và ghi ảnh vào folder output.', 'ok');
+        } else {
+          authText.textContent = 'Bạn chưa kết nối Google Drive.';
+          showStatus(authStatus, 'Bấm "Kết nối Google Drive" trước khi chạy batch.', 'err');
+        }
+      } catch (err) {
+        authText.textContent = 'Không kiểm tra được trạng thái Google Drive.';
+        showStatus(authStatus, 'Lỗi kết nối tới server.', 'err');
+      }
+    }
+
+    document.getElementById('btnConnect').addEventListener('click', () => {
+      window.location.href = '/auth/google';
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      await fetch('/auth/logout', { method: 'POST' });
+      currentJobId = null;
+      if (pollTimer) clearInterval(pollTimer);
+      setRunning(false);
+      await refreshAuth();
+      runStatus.style.display = 'none';
+      progressBar.style.width = '0%';
+      progressText.textContent = 'Chưa có job.';
+      outputHint.textContent = '';
+      logs.textContent = 'Chưa có log.';
+      results.innerHTML = '';
+    });
+
+    document.getElementById('btnStart').addEventListener('click', async () => {
+      const plantFolderLink = document.getElementById('plantFolderLink').value.trim();
+      const potFolderLink = document.getElementById('potFolderLink').value.trim();
+      const outputFolderLink = document.getElementById('outputFolderLink').value.trim();
+      const mode = document.getElementById('mode').value;
+      const model = document.getElementById('model').value;
+
+      if (!plantFolderLink || !potFolderLink) {
+        showStatus(runStatus, 'Vui lòng nhập đủ link folder cây và folder chậu.', 'err');
+        return;
+      }
+
+      setRunning(true);
+      showStatus(runStatus, 'Đang tạo job batch...', 'ok');
+      outputHint.textContent = outputFolderLink
+        ? 'Sẽ dùng folder output bạn đã nhập.'
+        : 'Không nhập folder output, hệ thống sẽ tự tạo folder mới.';
+
+      try {
+        const res = await fetch('/api/batch/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plantFolderLink, potFolderLink, outputFolderLink, mode, model })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          setRunning(false);
+          showStatus(runStatus, data.error || 'Không thể bắt đầu batch.', 'err');
+          return;
+        }
+
+        currentJobId = data.jobId;
+        showStatus(runStatus, `Đã tạo job ${currentJobId}. Đang chạy...`, 'ok');
+        startPolling();
+      } catch (err) {
+        setRunning(false);
+        showStatus(runStatus, 'Không thể kết nối tới server.', 'err');
+      }
+    });
+
+    function startPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+
+      const tick = async () => {
+        if (!currentJobId) return;
+
+        try {
+          const res = await fetch(`/api/batch/${currentJobId}`);
+          const data = await res.json();
+
+          if (!res.ok) {
+            showStatus(runStatus, data.error || 'Không đọc được trạng thái job.', 'err');
+            setRunning(false);
+            return;
+          }
+
+          progressBar.style.width = `${data.progress || 0}%`;
+          progressText.textContent = `Status: ${data.status} | ${data.completed}/${data.total} done | ${data.failed} failed | ${data.progress}%`;
+          outputHint.innerHTML = data.outputFolderLink
+            ? `Folder output: <a href="${data.outputFolderLink}" target="_blank" rel="noreferrer">${data.outputFolderLink}</a>`
+            : 'Folder output sẽ xuất hiện ở đây khi job bắt đầu chạy.';
+
+          logs.textContent = (data.logs || []).join('\n') || 'Chưa có log.';
+          const latest = (data.results || []).slice(-12).reverse();
+          results.innerHTML = latest.length
+            ? latest.map(item => `
+                <div class="result-item">
+                  <strong>${escapeHtml(item.plant)} + ${escapeHtml(item.pot)}</strong>
+                  <span class="pill ${item.status === 'done' ? 'ok' : 'err'}">${item.status}</span>
+                  <div style="margin-top:6px;">
+                    ${item.webViewLink
+                      ? `<a href="${item.webViewLink}" target="_blank" rel="noreferrer">${escapeHtml(item.outputName || 'Mở file')}</a>`
+                      : `<span style="color:#b71c1c;">${escapeHtml(item.error || 'Lỗi')}</span>`}
+                  </div>
+                </div>
+              `).join('')
+            : '<div class="muted">Chưa có kết quả.</div>';
+
+          if (data.status === 'done') {
+            showStatus(runStatus, 'Batch đã hoàn tất.', 'ok');
+            clearInterval(pollTimer);
+            setRunning(false);
+          } else if (data.status === 'failed') {
+            showStatus(runStatus, 'Batch thất bại. Xem log để biết chi tiết.', 'err');
+            clearInterval(pollTimer);
+            setRunning(false);
+          }
+        } catch (err) {
+          showStatus(runStatus, 'Lỗi khi cập nhật tiến trình job.', 'err');
+          clearInterval(pollTimer);
+          setRunning(false);
+        }
+      };
+
+      tick();
+      pollTimer = setInterval(tick, 3000);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    refreshAuth();
+  </script>
+</body>
+</html>
